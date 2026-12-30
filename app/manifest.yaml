@@ -1,0 +1,13 @@
+---
+id: tour-climbs-2027
+name: Tour Climbs 2027
+summary: 2027 Tour de France climbs
+desc: The ten biggest climbs of the 2027 Tour de France, with real profiles colored by gradient and a rider going up.
+author: Will
+fileName: tour_climbs.star
+packageName: tourclimbs2027
+recommendedInterval: 5
+category: sports
+tags:
+  - cycling
+  - sports
