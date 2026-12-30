@@ -258,17 +258,31 @@ def animation(c, today):
 
 # ---- Choosing a climb --------------------------------------------------
 
-def pick(choice, today, now):
-    for c in CLIMBS:
-        if c.short == choice:
-            return c
-    if choice == "next":
+def toggle_id(c):
+    return "show_" + c.short.lower().replace(" ", "_")
+
+def in_group(c, group, config):
+    if group == "alps":
+        return c.stage in (9, 11)
+    if group == "pyrenees":
+        return c.stage in (18, 19)
+    if group == "checked":
+        return config.bool(toggle_id(c), False)
+    return group == "all" or c.short == group  # earlier versions saved a single climb's name
+
+def pick(config, today, now):
+    group = config.get("climb") or "all"
+    if group == "next":
         for c in CLIMBS:
             if c.date >= today:
                 return c
+        group = "all"
+    chosen = [c for c in CLIMBS if in_group(c, group, config)] or CLIMBS
 
     # Take turns. On the day of a mountain stage, only that day's climbs.
-    pool = [c for c in CLIMBS if c.date == today] or CLIMBS
+    pool = [c for c in chosen if c.date == today] or chosen
+    if len(pool) == 1:
+        return pool[0]
     last = cache.get("turn")
     turn = int(last) + 1 if last else int(now.unix // 300)
     cache.set("turn", str(turn), ttl_seconds = 604800)
@@ -277,20 +291,32 @@ def pick(choice, today, now):
 def main(config):
     now = time.now().in_location(HOME_TZ) if time.tz() in ("", "UTC", "Local") else time.now()
     today = config.get("test_date") or now.format("2006-01-02")
-    c = pick(config.get("climb") or "all", today, now)
+    c = pick(config, today, now)
     return render.Root(delay = FRAME_MS, show_full_animation = True, child = animation(c, today))
 
 def get_schema():
     return schema.Schema(version = "1", fields = [
         schema.Dropdown(
             id = "climb",
-            name = "Climb",
-            desc = "Take turns, or always show one.",
+            name = "Climbs to show",
+            desc = "They take turns. To choose your own, pick Only the ones I check.",
             icon = "mountain",
             default = "all",
             options = [
-                schema.Option(display = "Take turns", value = "all"),
+                schema.Option(display = "All ten climbs", value = "all"),
+                schema.Option(display = "Only the ones I check", value = "checked"),
+                schema.Option(display = "Alps and Jura", value = "alps"),
+                schema.Option(display = "Pyrenees", value = "pyrenees"),
                 schema.Option(display = "Next one on the Tour", value = "next"),
-            ] + [schema.Option(display = c.name, value = c.short) for c in CLIMBS],
+            ],
         ),
+    ] + [
+        schema.Toggle(
+            id = toggle_id(c),
+            name = c.name,
+            desc = "Stage %d, %s. Used with Only the ones I check." % (c.stage, time.parse_time(c.date + "T12:00:00Z").format("January 2")),
+            icon = "mountain",
+            default = False,
+        )
+        for c in CLIMBS
     ])

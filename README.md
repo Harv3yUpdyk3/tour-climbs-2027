@@ -14,8 +14,9 @@ day the race climbs it.
 2. Upload it as a custom app on your Tronbyt server.
 3. Add **Tour Climbs 2027** to your display. No account or key is needed.
 
-In the settings, let the climbs take turns, show the next one on the Tour, or
-always show one. Made for 64x32 displays.
+In the settings, show all ten climbs, just the Alps and Jura, just the Pyrenees,
+or the next one on the Tour. To choose your own, pick **Only the ones I check**
+and tick the climbs you want. Made for 64x32 displays.
 
 ## The climbs
 
