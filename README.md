@@ -1,12 +1,14 @@
 # Tour Climbs 2027 for Tronbyt
 
 The ten biggest climbs of the 2027 Tour de France on your Tronbyt display.
-A rider goes up the real profile, colored by gradient, with a countdown to the
-day the race climbs it.
+Each one opens with an animated view of what it's known for and a countdown to
+race day. Then a rider goes up the real profile, colored by gradient.
 
-![All ten climbs](climbs.png)
+![The ten views](views.png)
 
-![Preview](preview.gif)
+![Animated preview of the views](preview.gif)
+
+![The ten profiles](climbs.png)
 
 ## Install
 
@@ -16,7 +18,8 @@ day the race climbs it.
 
 In the settings, show all ten climbs, just the Alps and Jura, just the Pyrenees,
 or the next one on the Tour. To choose your own, pick **Only the ones I check**
-and tick the climbs you want. Made for 64x32 displays.
+and tick the climbs you want. **What to show** picks the view, the profile or
+both. Made for 64x32 displays.
 
 ## The climbs
 
@@ -41,7 +44,10 @@ can be off by a percent or so.
 - Roads: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), via [Overture Maps](https://overturemaps.org), under the ODbL
 - Heights: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/)
 
-`app/` is the app, and `source/` has the scripts that made the profiles.
+The views use the same terrain and roads, seen from real viewpoints. The statue,
+chalet, riders and animals are drawn by hand.
+
+`app/` is the app, and `source/` has the scripts that made the profiles and views.
 
 This is an unofficial hobby project, not connected to or endorsed by the Tour
 de France or its organizer.

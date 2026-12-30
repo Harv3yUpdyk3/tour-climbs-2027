@@ -7,9 +7,12 @@ Author: Will
 Lengths, average gradients and dates are the published 2027 route figures.
 Profiles were measured along the road from the side the Tour climbs, using
 map data (c) OpenStreetMap contributors via Overture Maps, and Terrain Tiles.
+The views were drawn from the same data at real viewpoints, with the statue,
+the chalet, the riders and the animals added by hand.
 """
 
 load("cache.star", "cache")
+load("encoding/base64.star", "base64")
 load("render.star", "render")
 load("schema.star", "schema")
 load("time.star", "time")
@@ -17,10 +20,12 @@ load("time.star", "time")
 HOME_TZ = "America/New_York"  # used when the server has no time zone set
 FONT = "tom-thumb"  # 4 pixels per letter, so 16 letters fill the screen
 FRAME_MS = 100
-STATS_FRAMES = 20
-CLIMB_FRAMES = 78
 STEEPEST_EXTRA = 14  # the rider slows down here so there is time to read it
-SUMMIT_FRAMES = 18
+VIEW_CAPTION = 16  # frames for each of the three lines over the view
+
+# Frames for the stats, the ride and the summit. All of it has to fit in 15 seconds.
+LONG = (20, 78, 18)  # profile on its own
+SHORT = (14, 62, 11)  # after the view
 
 WHITE = "#ffffff"
 YELLOW = "#ffd800"
@@ -44,10 +49,11 @@ RIDER = [
 ]
 RIDER_COLORS = {"Y": YELLOW, "W": WHITE, "P": "#e8a070"}
 
-def climb(short, name, stage, date, km, avg, top, grades, heights):
-    return struct(short = short, name = name, stage = stage, date = date, km = km, avg = avg, top = top, grades = grades, heights = heights)
+def climb(short, name, stage, date, km, avg, top, grades, heights, landmark, view):
+    return struct(landmark = landmark, view = view, short = short, name = name, stage = stage, date = date, km = km, avg = avg, top = top, grades = grades, heights = heights)
 
 # grades: percent for each km (the last one may be a part km). heights: pixels, one per column.
+# view: a 48-frame animated picture.
 CLIMBS = [
 #CLIMBS#
 ]
@@ -102,13 +108,13 @@ def frame(c, title, info, ahead, bright, rider, x):
     layers += [at(1, 0, title), at(1, 7, info), at(left, 32 - c.heights[min(x, 63)] - len(RIDER), rider)]
     return render.Stack(children = layers)
 
-def ride_columns(c):
+def ride_columns(c, count):
     """The column the rider is on in each frame. The steepest km gets extra time."""
     steep = steepest_km(c)
     inside = [x for x in range(64) if km_index(c, x) == steep]
     path = []
-    for i in range(CLIMB_FRAMES):
-        x = i * 63 // (CLIMB_FRAMES - 1)
+    for i in range(count):
+        x = i * 63 // (count - 1)
         if x in inside and x not in path:
             path += [x] * (STEEPEST_EXTRA // len(inside))
         path.append(x)
@@ -118,25 +124,44 @@ def between(left, right):
     return render.Box(width = 62, height = 6, child = render.Row(expanded = True, main_align = "space_between", children = [left, right]))
 
 def countdown(c, today):
+    """The date line as (left, right, colors)."""
     when = time.parse_time(c.date + "T12:00:00Z")
     days = rounded((when - time.parse_time(today + "T12:00:00Z")).hours / 24) if c.date >= today else -1
     date = when.format("Jan 2").upper()
     if days < 0:
-        return between(text(date, GREY), text("STAGE %d" % c.stage, GREY))
+        return date, "STAGE %d" % c.stage, GREY, GREY
     if days == 0:
-        return between(text("STAGE %d" % c.stage), text("TODAY", YELLOW))
-    return between(text(date), text("%d DAY%s" % (days, "" if days == 1 else "S"), YELLOW))
+        return "STAGE %d" % c.stage, "TODAY", WHITE, YELLOW
+    return date, "%d DAY%s" % (days, "" if days == 1 else "S"), WHITE, YELLOW
 
-def animation(c, today):
+def outlined(s, color):
+    """Centered text with a dark edge, so it reads over any sky."""
+    left = max(1, (65 - 4 * len(s)) // 2)
+    layers = [at(left + dx, dy, text(s, "#000000")) for dx, dy in [(-1, 1), (1, 1), (0, 0), (0, 2)]]
+    return render.Stack(children = layers + [at(left, 1, text(s, color))])
+
+def view(c, today):
+    left, right, _, color = countdown(c, today)
+    captions = [outlined(c.short, WHITE), outlined(c.landmark, YELLOW), outlined(left + " " + right, WHITE if color == GREY else color)]
+    return render.Stack(children = [
+        render.Image(src = base64.decode(c.view)),
+        render.Animation(children = [line for line in captions for _ in range(VIEW_CAPTION)]),
+    ])
+
+def profile(c, today, lengths, with_date):
+    stats_frames, climb_frames, summit_frames = lengths
     ahead, bright, rider = columns(c, True), columns(c, False), sprite()
     title = text(c.short)
     stats = between(text("%sKM" % c.km), text("AVG %s%%" % c.avg))
-    frames = [frame(c, title, stats, ahead, bright, rider, 0)] * STATS_FRAMES
-    frames += [frame(c, title, countdown(c, today), ahead, bright, rider, 0)] * STATS_FRAMES
+    frames = [frame(c, title, stats, ahead, bright, rider, 0)] * stats_frames
+    if with_date:
+        left, right, left_color, right_color = countdown(c, today)
+        date = between(text(left, left_color), text(right, right_color))
+        frames += [frame(c, title, date, ahead, bright, rider, 0)] * stats_frames
 
     steep = steepest_km(c)
     drawn = {}
-    for x in ride_columns(c):
+    for x in ride_columns(c, climb_frames):
         if x not in drawn:
             i = km_index(c, x)
             grade = text("%d%%" % rounded(c.grades[i]), shade(c.grades[i], False))
@@ -144,8 +169,15 @@ def animation(c, today):
             drawn[x] = frame(c, title, between(label, grade), ahead, bright, rider, x)
         frames.append(drawn[x])
     top = between(text("SUMMIT", YELLOW), text("%dM" % c.top))
-    frames += [frame(c, title, top, ahead, bright, rider, 63)] * SUMMIT_FRAMES
+    frames += [frame(c, title, top, ahead, bright, rider, 63)] * summit_frames
     return render.Animation(children = frames)
+
+def animation(c, today, style):
+    if style == "view":
+        return view(c, today)
+    if style == "profile":
+        return profile(c, today, LONG, True)
+    return render.Sequence(children = [view(c, today), profile(c, today, SHORT, False)])
 
 # ---- Choosing a climb --------------------------------------------------
 
@@ -183,7 +215,7 @@ def main(config):
     now = time.now().in_location(HOME_TZ) if time.tz() in ("", "UTC", "Local") else time.now()
     today = config.get("test_date") or now.format("2006-01-02")
     c = pick(config, today, now)
-    return render.Root(delay = FRAME_MS, show_full_animation = True, child = animation(c, today))
+    return render.Root(delay = FRAME_MS, show_full_animation = True, child = animation(c, today, config.get("style") or "both"))
 
 def get_schema():
     return schema.Schema(version = "1", fields = [
@@ -199,6 +231,18 @@ def get_schema():
                 schema.Option(display = "Alps and Jura", value = "alps"),
                 schema.Option(display = "Pyrenees", value = "pyrenees"),
                 schema.Option(display = "Next one on the Tour", value = "next"),
+            ],
+        ),
+        schema.Dropdown(
+            id = "style",
+            name = "What to show",
+            desc = "The view is what each climb is known for. The profile shows how steep it is.",
+            icon = "eye",
+            default = "both",
+            options = [
+                schema.Option(display = "View, then profile", value = "both"),
+                schema.Option(display = "Just the view", value = "view"),
+                schema.Option(display = "Just the profile", value = "profile"),
             ],
         ),
     ] + [
